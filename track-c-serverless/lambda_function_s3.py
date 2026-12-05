@@ -1,4 +1,4 @@
-"""Inventory API - Lambda + S3 (API Gateway HTTP API, payload v2).
+"""Inventory API - Lambda + S3 (Function URL atau API Gateway HTTP API, payload v2).
 
 Satu item = satu objek JSON di S3: items/<uuid>.json
 """
@@ -120,8 +120,22 @@ ROUTES = {
 }
 
 
+def route_key(event):
+    """Dukung API Gateway HTTP API (routeKey) dan Lambda Function URL ($default)."""
+    key = event.get("routeKey")
+    if key and key != "$default":
+        return key
+    http = (event.get("requestContext") or {}).get("http", {})
+    method = http.get("method", "GET")
+    parts = [p for p in (event.get("rawPath") or "/").split("/") if p]
+    if len(parts) == 2 and parts[0] == "items":
+        event["pathParameters"] = {"id": parts[1]}
+        return f"{method} /items/{{id}}"
+    return f"{method} /{'/'.join(parts)}"
+
+
 def lambda_handler(event, context):
-    handler = ROUTES.get(event.get("routeKey"))
+    handler = ROUTES.get(route_key(event))
     if handler is None:
         return resp(404, {"error": "route tidak ditemukan"})
     try:
